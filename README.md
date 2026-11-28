@@ -73,6 +73,7 @@ All settings are environment variables (a `.env` file is read too).
 | `REPEAT_HOURS` | `12` | a firing alert is posted again as "STILL FIRING" after this delay |
 | `WATCH`, `PENDING_MRS` | `[]` | see the section above |
 | `RELEASES_CRON`, `REMINDER_CRON`, `REMINDER_EVERY_DAYS`, `TIMEZONE` | `0 9 * * *`, `0 10 * * 0`, `14`, `UTC` | scheduler timing |
+| `IGNORE`, `TOPICS` | `[]` | see "Ignoring and re-labelling alerts" |
 | `DISCORD_API` | Discord API v10 | base URL, change only for tests |
 
 Example: `ROUTES={"alerts":{"default":"general"}}` and `CHANNEL_TEMPLATE=alertes-{topic}` send `topic: backups` to `#alertes-backups` and anything else to `#general`.
@@ -105,6 +106,17 @@ alerting:
 ```
 
 Prometheus then talks to the service directly: there is no grouping, silencing or inhibition, only routing.
+
+## Ignoring and re-labelling alerts
+
+Rules you do not own (for example the default kube-prometheus-stack ones) carry no `topic`. Two optional settings, both JSON lists of label matchers (regular expressions, full match):
+
+```bash
+IGNORE='[{"alertname":"Watchdog|InfoInhibitor"}]'
+TOPICS='[{"match":{"alertname":"Node.*|Kubelet.*"},"topic":"infra"},{"match":{"namespace":"gitlab"},"topic":"apps"}]'
+```
+
+`IGNORE` drops matching alerts. `TOPICS` gives a topic to alerts that have no `topic` label (first match wins); an explicit label always wins.
 
 ## Deduplication
 
@@ -163,7 +175,7 @@ annotations:
 
 | Method and path | Purpose |
 |---|---|
-| `POST /api/v2/alerts` | Alertmanager API v2 payload; answers `{"sent", "skipped", "failed"}` |
+| `POST /api/v2/alerts` | Alertmanager API v2 payload; answers `{"sent", "deduplicated", "ignored", "skipped", "failed"}` |
 | `GET /healthz` | liveness |
 
 An alert is shown as resolved when its `endsAt` is in the past. A 429 from Discord is retried after the delay it asks for; a failing channel counts as `failed` and never breaks the batch.

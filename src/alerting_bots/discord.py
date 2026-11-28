@@ -69,7 +69,10 @@ class DiscordClient:
                 continue
             if response.is_success:
                 return response.json()["id"]
-            raise DiscordError(f"Discord answered {response.status_code} for channel {channel_id}")
+            detail = response.text[:300]
+            raise DiscordError(
+                f"Discord answered {response.status_code} for channel {channel_id}: {detail}"
+            )
         raise DiscordError(f"Discord rate limit not cleared after {retries} tries")
 
     async def edit_embed(
@@ -81,7 +84,10 @@ class DiscordClient:
         if response.status_code == 404:
             return False
         if not response.is_success:
-            raise DiscordError(f"Discord answered {response.status_code} editing {message_id}")
+            detail = response.text[:300]
+            raise DiscordError(
+                f"Discord answered {response.status_code} editing {message_id}: {detail}"
+            )
         return True
 
     async def aclose(self) -> None:

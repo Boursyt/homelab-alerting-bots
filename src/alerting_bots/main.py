@@ -46,11 +46,14 @@ def create_app(
 
     @app.post("/api/v2/alerts", dependencies=[Depends(authorize)])
     async def alerts(batch: list[Alert]) -> dict:
-        sent = skipped = deduplicated = failed = 0
+        sent = skipped = deduplicated = failed = ignored = 0
         for alert in batch:
+            if settings.is_ignored(alert.labels):
+                ignored += 1
+                continue
             channel = None
             try:
-                for ref in settings.candidates("alerts", alert.labels.get(settings.route_label)):
+                for ref in settings.candidates("alerts", settings.topic_of(alert.labels)):
                     channel = await discord.resolve(ref)
                     if channel:
                         break
@@ -67,6 +70,12 @@ def create_app(
                 deduplicated += 1
             else:
                 sent += 1
-        return {"sent": sent, "deduplicated": deduplicated, "skipped": skipped, "failed": failed}
+        return {
+            "sent": sent,
+            "deduplicated": deduplicated,
+            "ignored": ignored,
+            "skipped": skipped,
+            "failed": failed,
+        }
 
     return app
