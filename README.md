@@ -51,7 +51,7 @@ curl -X POST localhost:8080/api/v2/alerts -H 'Content-Type: application/json' \
 ### Docker
 
 ```bash
-docker build -t alerting-bots .
+docker build -f infra/docker/Dockerfile -t alerting-bots .
 docker run --rm -p 8080:8080 --env-file .env alerting-bots
 ```
 
@@ -121,7 +121,18 @@ uv run pytest
 
 The tests never read `.env` and never call Discord.
 
-The GitLab pipeline (`.gitlab-ci.yml`: ruff, pytest, image build with kaniko) only runs where the CI/CD variable `ENABLE_CI` is `true`, so mirrors do not run it.
+The GitLab pipeline (`.gitlab-ci.yml` and `.gitlab/ci/`: ruff, pytest, image build with kaniko) only runs where the CI/CD variable `ENABLE_CI` is `true`, so mirrors do not run it.
+
+## Layout
+
+| Path | Content |
+|---|---|
+| `src/alerting_bots/` | the service |
+| `tests/` | tests, no network |
+| `infra/docker/` | Dockerfile of the image |
+| `.gitlab/ci/` | CI jobs, included by `.gitlab-ci.yml` |
+| `docs/` | assets |
+| `pyproject.toml`, `uv.lock`, `.python-version` | project and pinned dependencies |
 
 ## License
 
