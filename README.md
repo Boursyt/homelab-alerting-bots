@@ -1,33 +1,117 @@
+<p align="center"><img src="docs/logo.svg" alt="homelab-alerting-bots" width="140"></p>
+
 # homelab-alerting-bots
 
-Generic bots that route homelab events to Discord.
+Route alerts from vmalert or Prometheus to Discord channels. One small service, one bot token, no database, no hard-coded channel id: you create Discord channels, the service finds them by name.
 
-- **Alerts**: an Alertmanager-compatible webhook (`POST /api/v2/alerts`, works with vmalert and Prometheus) posts each alert to the channel mapped to its `topic` label.
-- **Releases** (planned): notifies when a new release of a watched project is out.
-- **Reminders** (planned): a recurring reminder when updates are pending.
+- Speaks the Alertmanager **API v2** (`POST /api/v2/alerts`): point `vmalert` or Prometheus at it, nothing else to install.
+- One embed per alert: red for `critical`, orange otherwise, green when resolved, labels as fields.
+- The channel is chosen from an alert label (`topic` by default).
+- Optional bearer token on the endpoint.
 
-Everything is configured through environment variables, nothing is hard-coded: one Discord bot token, and a routing table `entrypoint -> topic -> channel id`.
+Planned: release notices for watched projects, and a recurring "updates are pending" reminder.
 
-Status: work in progress, see the plan in `docs/PLAN.md`.
+## How the channel is chosen
 
-License: MIT.
+For an alert carrying `topic: infra`, the first match wins:
 
-## Run
+1. an explicit route in `ROUTES` (`"infra": "my-channel"`),
+2. a channel named like the template (`CHANNEL_TEMPLATE`, default `{topic}`, so `#infra`),
+3. the `default` route (`"default": "general"`),
+4. otherwise the alert is dropped and a warning is logged.
+
+Channels are matched by name, ignoring case and accents. Ids are accepted too but never required.
+
+## Quick start
+
+### 1. Create the Discord bot
+
+1. https://discord.com/developers/applications → **New Application** → **Bot** → **Reset Token** (shown once, keep it secret).
+2. Invite it with `https://discord.com/oauth2/authorize?client_id=<APPLICATION_ID>&scope=bot&permissions=3072` (View Channels + Send Messages). The scope must be `bot`, otherwise the application is added without a bot user.
+3. Create the text channels you want (`#infra`, `#backups`, ...) and make sure the bot can see and write in them.
+
+### 2. Run the service
+
+Requires Python 3.15 and [uv](https://docs.astral.sh/uv/).
 
 ```bash
-cp .env.example .env     # fill DISCORD_TOKEN (never commit .env)
+git clone https://github.com/Boursyt/homelab-alerting-bots && cd homelab-alerting-bots
+cp .env.example .env          # set DISCORD_TOKEN, never commit this file
 uv run uvicorn --factory alerting_bots.main:create_app --port 8080
+```
+
+### 3. Send a test alert
+
+```bash
 curl -X POST localhost:8080/api/v2/alerts -H 'Content-Type: application/json' \
   -d '[{"labels":{"alertname":"Test","topic":"infra","severity":"warning"},"annotations":{"summary":"hello"}}]'
+# {"sent":1,"skipped":0,"failed":0}
 ```
 
 ## Configuration
 
-| Variable | Meaning |
+All settings are environment variables (a `.env` file is read too).
+
+| Variable | Default | Meaning |
+|---|---|---|
+| `DISCORD_TOKEN` | required | bot token |
+| `WEBHOOK_TOKEN` | empty | bearer token required on the endpoints; empty means no authentication |
+| `ROUTES` | `{}` | JSON `{"<entrypoint>": {"<topic>": "<channel>", "default": "<channel>"}}`; the entrypoint for alerts is `alerts`; channels are names (or ids) |
+| `CHANNEL_TEMPLATE` | `{topic}` | channel name used when a topic has no explicit route, e.g. `alertes-{topic}` |
+| `ROUTE_LABEL` | `topic` | alert label that selects the topic |
+| `DISCORD_GUILD` | empty | server id; empty means every server the bot is in is searched |
+| `DISCORD_API` | Discord API v10 | base URL, change only for tests |
+
+Example: `ROUTES={"alerts":{"default":"general"}}` and `CHANNEL_TEMPLATE=alertes-{topic}` send `topic: backups` to `#alertes-backups` and anything else to `#general`.
+
+## Connect your alerting
+
+### vmalert
+
+```bash
+vmalert -notifier.url=http://alerting-bots:8080 -notifier.bearerToken=<WEBHOOK_TOKEN> ...
+```
+
+Put the topic in the rule labels:
+
+```yaml
+- alert: BackupStale
+  expr: time() - kube_cronjob_status_last_successful_time > 93600
+  labels: { topic: backups, severity: critical }
+  annotations: { summary: "Backup {{ $labels.cronjob }} is stale" }
+```
+
+### Prometheus
+
+```yaml
+alerting:
+  alertmanagers:
+    - api_version: v2
+      authorization: { credentials: <WEBHOOK_TOKEN> }
+      static_configs: [{ targets: ["alerting-bots:8080"] }]
+```
+
+Prometheus then talks to the service directly: there is no grouping, silencing or inhibition, only routing.
+
+## Endpoints
+
+| Method and path | Purpose |
 |---|---|
-| `DISCORD_TOKEN` | bot token |
-| `WEBHOOK_TOKEN` | optional bearer token required on the endpoints (empty = no authentication) |
-| `CHANNEL_TEMPLATE` | channel name for a topic, default `{topic}`: just create a channel named like your topic (override, e.g. `alertes-{topic}`) |
-| `ROUTES` | JSON `{"<entrypoint>": {"<topic>": "<channel name or id>", "default": "<channel name or id>"}}`; names, not ids; explicit routes win over the template, `default` is the fallback channel |
-| `DISCORD_GUILD` | optional server id, otherwise every server the bot is in is searched |
-| `ROUTE_LABEL` | alert label that selects the topic (default `topic`) |
+| `POST /api/v2/alerts` | Alertmanager API v2 payload; answers `{"sent", "skipped", "failed"}` |
+| `GET /healthz` | liveness |
+
+An alert is shown as resolved when its `endsAt` is in the past. A 429 from Discord is retried after the delay it asks for; a failing channel counts as `failed` and never breaks the batch.
+
+## Development
+
+```bash
+uv sync
+uv run ruff check . && uv run ruff format --check .
+uv run pytest
+```
+
+The tests never read `.env` and never call Discord.
+
+## License
+
+MIT
