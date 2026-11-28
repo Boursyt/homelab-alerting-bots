@@ -32,6 +32,15 @@ class Settings(BaseSettings):
     channel_template: str = "{topic}"
     database_url: str | None = None
     repeat_hours: float = 12
+    hidden_labels: list[str] = [
+        "alertname",
+        "alertgroup",
+        "severity",
+        "topic",
+        "prometheus",
+        "prometheus_replica",
+        "endpoint",
+    ]
     ignore: list[dict[str, str]] = []
     topics: list[TopicRule] = []
     watch: list[Watch] = []
