@@ -14,6 +14,7 @@
 - `DISCORD_TOKEN`, `WEBHOOK_TOKEN` (bearer on our endpoints).
 - `ROUTES` (JSON): `{"alerts": {"infra": "<id>", "backups": "<id>", "default": "<id>"}, "releases": {"default": "<id>"}}`.
 - `ROUTE_LABEL` (default `topic`): the alert label used to pick the channel.
+- `ROLE` (`api` or `scheduler`), `DATABASE_URL`, `RELEASES_CRON`, `REMINDER_CRON`, `WATCH`.
 
 ## 3. Alerts entrypoint
 - `POST /api/v2/alerts`: Alertmanager format (vmalert, Prometheus).
@@ -27,11 +28,15 @@
 - Deployment + Service + SOPS Secret (token, routes) in the homelab repo, 2 replicas.
 - vmalert: set `notifier.url` to the bot, drop `notifier.blackhole`.
 
-## 6. Releases
-- CronJob: watch a list of GitHub releases (k3s, Flux, GitLab chart…), post new ones to `releases`.
+## 6. Scheduler (in the code, no hand-made CronJob)
+- Built-in scheduler (APScheduler), jobs and cron expressions set by env: `RELEASES_CRON`, `REMINDER_CRON`.
+- Runs in a single dedicated instance (`ROLE=scheduler`, 1 replica); the webhook instances (`ROLE=api`) scale freely.
+- State (last release seen, last reminder) in PostgreSQL via `DATABASE_URL`.
 
-## 7. Update reminder
-- CronJob every second Sunday: list what is not up to date, post to `releases`.
+## 7. Releases and reminder
+- Watch list in the config (`WATCH`, JSON): GitHub repos (k3s, Flux, GitLab chart…), each with an optional "current version" source (k3s: node versions through the Kubernetes API).
+- New release → message in `releases`.
+- Reminder: every second Sunday, posts what is still behind (latest release newer than the current version) in `releases`; silent when everything is up to date.
 
 ## 8. Reuse
 - README: env table, vmalert and Alertmanager examples, docker run example.
