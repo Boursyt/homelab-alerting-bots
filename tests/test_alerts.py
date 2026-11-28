@@ -28,7 +28,7 @@ def make(routes=None, webhook_token=None, fail=False, template=None):
         _env_file=None,
         discord_token="x",
         webhook_token=webhook_token,
-        channel_template=template,
+        **({"channel_template": template} if template else {}),
         routes=routes or {"alerts": {"infra": "111", "default": "999"}},
     )
     fake = FakeDiscord(fail)
