@@ -102,6 +102,24 @@ alerting:
 
 Prometheus then talks to the service directly: there is no grouping, silencing or inhibition, only routing.
 
+## Links in the message
+
+Annotations that hold an `http(s)` URL become link buttons under the embed (up to 5):
+
+| Annotation | Button |
+|---|---|
+| `dashboard` | Dashboard |
+| `runbook` | Runbook |
+| `logs` | Logs |
+| `link_<name>` | the name, underscores as spaces |
+
+vmalert and Prometheus template annotations, so the link can carry the right selector:
+
+```yaml
+annotations:
+  dashboard: "https://grafana.example/d/node-exporter?var-instance={{ $labels.instance }}"
+```
+
 ## Endpoints
 
 | Method and path | Purpose |

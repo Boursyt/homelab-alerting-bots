@@ -3,7 +3,7 @@ import logging
 
 from fastapi import Depends, FastAPI, Header, HTTPException
 
-from .alerts import Alert, build_embed
+from .alerts import Alert, build_embed, build_links
 from .config import Settings
 from .discord import DiscordClient, DiscordError
 
@@ -45,7 +45,7 @@ def create_app(settings: Settings | None = None, discord: DiscordClient | None =
                 skipped += 1
                 continue
             try:
-                await discord.post_embed(channel, build_embed(alert))
+                await discord.post_embed(channel, build_embed(alert), build_links(alert))
                 sent += 1
             except DiscordError as error:
                 log.error("%s", error)

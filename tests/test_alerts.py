@@ -17,10 +17,11 @@ class FakeDiscord:
     async def resolve(self, ref: str) -> str | None:
         return ref if ref.isdigit() else self.names.get(ref)
 
-    async def post_embed(self, channel_id: str, embed: dict) -> None:
+    async def post_embed(self, channel_id: str, embed: dict, components=None) -> None:
         if self.fail:
             raise DiscordError("boom")
         self.posts.append((channel_id, embed))
+        self.components = components
 
 
 def make(routes=None, webhook_token=None, fail=False, template=None):
@@ -102,6 +103,29 @@ def test_bearer_token_is_enforced():
 def test_empty_bearer_token_disables_auth():
     client, _ = make(webhook_token="")
     assert client.post("/api/v2/alerts", json=[alert()]).status_code == 200
+
+
+def test_dashboard_and_runbook_become_link_buttons():
+    client, fake = make()
+    payload = alert(topic="infra")
+    payload["annotations"] |= {
+        "dashboard": "https://grafana.example/d/abc?var-node=doru",
+        "runbook": "https://wiki.example/r",
+        "link_Open_issue": "https://git.example/1",
+        "summary": "s",
+    }
+    client.post("/api/v2/alerts", json=[payload])
+    buttons = fake.components[0]["components"]
+    assert [b["label"] for b in buttons] == ["Dashboard", "Runbook", "Open issue"]
+    assert buttons[0]["url"] == "https://grafana.example/d/abc?var-node=doru"
+
+
+def test_non_http_links_are_ignored():
+    client, fake = make()
+    payload = alert(topic="infra")
+    payload["annotations"]["dashboard"] = "javascript:alert(1)"
+    client.post("/api/v2/alerts", json=[payload])
+    assert fake.components == []
 
 
 def test_discord_failure_is_counted_not_raised():
