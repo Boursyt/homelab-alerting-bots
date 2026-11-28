@@ -1,5 +1,6 @@
 import hashlib
 from datetime import UTC, datetime
+from urllib.parse import urlparse
 
 from pydantic import BaseModel
 
@@ -61,7 +62,7 @@ def build_embed(
             if key not in hidden_labels
         ][:25],
     }
-    if alert.generatorURL:
+    if alert.generatorURL and "." in (urlparse(alert.generatorURL).hostname or ""):
         embed["url"] = alert.generatorURL
     if alert.startsAt:
         embed["timestamp"] = alert.startsAt.isoformat()

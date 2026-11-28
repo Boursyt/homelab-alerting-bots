@@ -218,3 +218,15 @@ def test_topic_label_wins_over_topic_rules():
     client, fake = make(topics=[{"match": {"alertname": ".*"}, "topic": "apps"}])
     client.post("/api/v2/alerts", json=[alert(alertname="X", topic="infra")])
     assert fake.posts[0][0] == "111"
+
+
+def test_internal_generator_url_is_not_used_as_embed_url():
+    client, fake = make()
+    internal = {
+        **alert(topic="infra"),
+        "generatorURL": "http://vmalert-pod:8080/vmalert/alert?id=1",
+    }
+    public = {**alert(topic="infra", alertname="B"), "generatorURL": "https://vm.example.com/x"}
+    client.post("/api/v2/alerts", json=[internal, public])
+    assert "url" not in fake.posts[0][1]
+    assert fake.posts[1][1]["url"] == "https://vm.example.com/x"
