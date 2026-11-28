@@ -1,0 +1,42 @@
+from datetime import UTC, datetime
+
+from pydantic import BaseModel
+
+RED = 0xED4245
+GREEN = 0x3BA55D
+ORANGE = 0xFAA61A
+
+
+class Alert(BaseModel):
+    labels: dict[str, str] = {}
+    annotations: dict[str, str] = {}
+    startsAt: datetime | None = None
+    endsAt: datetime | None = None
+    generatorURL: str | None = None
+
+    def is_resolved(self, now: datetime | None = None) -> bool:
+        now = now or datetime.now(UTC)
+        return self.endsAt is not None and self.endsAt.year > 1 and self.endsAt <= now
+
+
+def build_embed(alert: Alert, hidden_labels: tuple[str, ...] = ("alertname",)) -> dict:
+    resolved = alert.is_resolved()
+    name = alert.labels.get("alertname", "alert")
+    severity = alert.labels.get("severity")
+    color = GREEN if resolved else RED if severity == "critical" else ORANGE
+    summary = alert.annotations.get("summary") or alert.annotations.get("description") or ""
+    embed: dict = {
+        "title": f"{'RESOLVED' if resolved else 'FIRING'}: {name}"[:256],
+        "description": summary[:4096],
+        "color": color,
+        "fields": [
+            {"name": key, "value": value[:1024] or "-", "inline": True}
+            for key, value in sorted(alert.labels.items())
+            if key not in hidden_labels
+        ][:25],
+    }
+    if alert.generatorURL:
+        embed["url"] = alert.generatorURL
+    if alert.startsAt:
+        embed["timestamp"] = alert.startsAt.isoformat()
+    return embed
