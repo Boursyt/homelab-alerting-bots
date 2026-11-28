@@ -69,6 +69,11 @@ def test_bearer_token_is_enforced():
     assert ok.status_code == 200
 
 
+def test_empty_bearer_token_disables_auth():
+    client, _ = make(webhook_token="")
+    assert client.post("/api/v2/alerts", json=[alert()]).status_code == 200
+
+
 def test_discord_failure_is_counted_not_raised():
     client, _ = make(fail=True)
     response = client.post("/api/v2/alerts", json=[alert(topic="infra")])

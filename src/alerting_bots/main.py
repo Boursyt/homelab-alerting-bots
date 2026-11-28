@@ -16,7 +16,7 @@ def create_app(settings: Settings | None = None, discord: DiscordClient | None =
     app = FastAPI(title="alerting-bots")
 
     def authorize(authorization: str | None = Header(default=None)) -> None:
-        if settings.webhook_token is None:
+        if not settings.webhook_token:
             return
         expected = f"Bearer {settings.webhook_token}"
         if authorization is None or not hmac.compare_digest(authorization, expected):
