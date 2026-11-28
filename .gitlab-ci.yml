@@ -1,0 +1,26 @@
+workflow:
+  rules:
+    - if: $ENABLE_CI == "true" && $CI_PIPELINE_SOURCE == "merge_request_event"
+    - if: $ENABLE_CI == "true" && $CI_COMMIT_BRANCH == $CI_DEFAULT_BRANCH
+
+stages: [test, build]
+
+test:
+  stage: test
+  image: python:3.15-slim
+  script:
+    - pip install --quiet uv==0.13.7
+    - uv sync --frozen
+    - uv run ruff check .
+    - uv run ruff format --check .
+    - uv run pytest -q
+
+build:
+  stage: build
+  image: { name: "gcr.io/kaniko-project/executor:v1.24.0-debug", entrypoint: [""] }
+  rules:
+    - if: $ENABLE_CI == "true" && $CI_COMMIT_BRANCH == $CI_DEFAULT_BRANCH
+  script:
+    - mkdir -p /kaniko/.docker
+    - printf '{"auths":{"%s":{"auth":"%s"}}}' "$CI_REGISTRY" "$(printf '%s:%s' "$CI_REGISTRY_USER" "$CI_REGISTRY_PASSWORD" | base64 | tr -d '\n')" > /kaniko/.docker/config.json
+    - /kaniko/executor --context "$CI_PROJECT_DIR" --dockerfile "$CI_PROJECT_DIR/Dockerfile" --destination "$CI_REGISTRY_IMAGE:$CI_COMMIT_SHORT_SHA" --destination "$CI_REGISTRY_IMAGE:latest"

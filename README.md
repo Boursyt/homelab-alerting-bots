@@ -48,6 +48,15 @@ curl -X POST localhost:8080/api/v2/alerts -H 'Content-Type: application/json' \
 # {"sent":1,"skipped":0,"failed":0}
 ```
 
+### Docker
+
+```bash
+docker build -t alerting-bots .
+docker run --rm -p 8080:8080 --env-file .env alerting-bots
+```
+
+The image is non-root (uid 10001), listens on 8080 and answers `GET /healthz`.
+
 ## Configuration
 
 All settings are environment variables (a `.env` file is read too).
@@ -111,6 +120,8 @@ uv run pytest
 ```
 
 The tests never read `.env` and never call Discord.
+
+The GitLab pipeline (`.gitlab-ci.yml`: ruff, pytest, image build with kaniko) only runs where the CI/CD variable `ENABLE_CI` is `true`, so mirrors do not run it.
 
 ## License
 
