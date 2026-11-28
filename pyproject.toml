@@ -8,6 +8,7 @@ requires-python = ">=3.15"
 dependencies = [
     "fastapi>=0.115",
     "httpx>=0.28",
+    "psycopg[binary,pool]>=3.3.9",
     "pydantic-settings>=2.6",
     "uvicorn>=0.32",
 ]

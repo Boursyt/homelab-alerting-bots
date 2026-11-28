@@ -69,6 +69,8 @@ All settings are environment variables (a `.env` file is read too).
 | `CHANNEL_TEMPLATE` | `{topic}` | channel name used when a topic has no explicit route, e.g. `alertes-{topic}` |
 | `ROUTE_LABEL` | `topic` | alert label that selects the topic |
 | `DISCORD_GUILD` | empty | server id; empty means every server the bot is in is searched |
+| `DATABASE_URL` | empty | PostgreSQL URL; when set, alert state is shared between instances (otherwise it lives in memory, single instance only) |
+| `REPEAT_HOURS` | `12` | a firing alert is posted again as "STILL FIRING" after this delay |
 | `DISCORD_API` | Discord API v10 | base URL, change only for tests |
 
 Example: `ROUTES={"alerts":{"default":"general"}}` and `CHANNEL_TEMPLATE=alertes-{topic}` send `topic: backups` to `#alertes-backups` and anything else to `#general`.
@@ -101,6 +103,17 @@ alerting:
 ```
 
 Prometheus then talks to the service directly: there is no grouping, silencing or inhibition, only routing.
+
+## Deduplication
+
+vmalert and Prometheus resend a firing alert at every evaluation. The service keeps one state per alert (hash of its labels):
+
+- first firing: one message is posted;
+- still firing: nothing, then a "STILL FIRING" message every `REPEAT_HOURS`;
+- resolved: the original message is edited in place (green, "RESOLVED");
+- firing again after a resolution: a new message.
+
+With several instances set `DATABASE_URL` (the table is created at startup); a per-alert advisory lock prevents double posts.
 
 ## Links in the message
 

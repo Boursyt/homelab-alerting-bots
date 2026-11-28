@@ -59,7 +59,7 @@ class DiscordClient:
 
     async def post_embed(
         self, channel_id: str, embed: dict, components: list[dict] | None = None, retries: int = 3
-    ) -> None:
+    ) -> str:
         url = f"{self._api}/channels/{channel_id}/messages"
         for _ in range(retries):
             body = {"embeds": [embed], "components": components or []}
@@ -68,9 +68,21 @@ class DiscordClient:
                 await asyncio.sleep(float(response.json().get("retry_after", 1)))
                 continue
             if response.is_success:
-                return
+                return response.json()["id"]
             raise DiscordError(f"Discord answered {response.status_code} for channel {channel_id}")
         raise DiscordError(f"Discord rate limit not cleared after {retries} tries")
+
+    async def edit_embed(
+        self, channel_id: str, message_id: str, embed: dict, components: list[dict] | None = None
+    ) -> bool:
+        url = f"{self._api}/channels/{channel_id}/messages/{message_id}"
+        body = {"embeds": [embed], "components": components or []}
+        response = await self._http.patch(url, headers=self._headers, json=body)
+        if response.status_code == 404:
+            return False
+        if not response.is_success:
+            raise DiscordError(f"Discord answered {response.status_code} editing {message_id}")
+        return True
 
     async def aclose(self) -> None:
         await self._http.aclose()

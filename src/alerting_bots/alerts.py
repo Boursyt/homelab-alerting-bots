@@ -1,3 +1,4 @@
+import hashlib
 from datetime import UTC, datetime
 
 from pydantic import BaseModel
@@ -13,6 +14,10 @@ class Alert(BaseModel):
     startsAt: datetime | None = None
     endsAt: datetime | None = None
     generatorURL: str | None = None
+
+    def fingerprint(self) -> str:
+        raw = "\xff".join(f"{k}={v}" for k, v in sorted(self.labels.items()))
+        return hashlib.sha256(raw.encode()).hexdigest()
 
     def is_resolved(self, now: datetime | None = None) -> bool:
         now = now or datetime.now(UTC)
@@ -37,14 +42,17 @@ def build_links(alert: Alert) -> list[dict]:
     return [{"type": 1, "components": buttons}] if buttons else []
 
 
-def build_embed(alert: Alert, hidden_labels: tuple[str, ...] = ("alertname",)) -> dict:
+def build_embed(
+    alert: Alert, hidden_labels: tuple[str, ...] = ("alertname",), label: str | None = None
+) -> dict:
     resolved = alert.is_resolved()
+    label = label or ("RESOLVED" if resolved else "FIRING")
     name = alert.labels.get("alertname", "alert")
     severity = alert.labels.get("severity")
     color = GREEN if resolved else RED if severity == "critical" else ORANGE
     summary = alert.annotations.get("summary") or alert.annotations.get("description") or ""
     embed: dict = {
-        "title": f"{'RESOLVED' if resolved else 'FIRING'}: {name}"[:256],
+        "title": f"{label}: {name}"[:256],
         "description": summary[:4096],
         "color": color,
         "fields": [

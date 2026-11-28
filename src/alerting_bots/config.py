@@ -10,6 +10,8 @@ class Settings(BaseSettings):
     discord_guild: str | None = None
     route_label: str = "topic"
     channel_template: str = "{topic}"
+    database_url: str | None = None
+    repeat_hours: float = 12
     routes: dict[str, dict[str, str]] = {}
 
     def candidates(self, entrypoint: str, topic: str | None) -> list[str]:
