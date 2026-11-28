@@ -30,9 +30,16 @@ class MemoryStore:
     def __init__(self):
         self._data: dict[str, AlertState] = {}
         self._locks: dict[str, asyncio.Lock] = {}
+        self._kv: dict[str, str] = {}
 
     async def setup(self) -> None:
         pass
+
+    async def get_kv(self, key: str) -> str | None:
+        return self._kv.get(key)
+
+    async def set_kv(self, key: str, value: str) -> None:
+        self._kv[key] = value
 
     async def close(self) -> None:
         pass
@@ -45,6 +52,7 @@ class MemoryStore:
 
 
 SCHEMA = """
+CREATE TABLE IF NOT EXISTS kv (key text PRIMARY KEY, value text NOT NULL);
 CREATE TABLE IF NOT EXISTS alert_state (
     fingerprint text PRIMARY KEY,
     channel_id text NOT NULL,
@@ -92,6 +100,20 @@ class PostgresStore:
 
     async def close(self) -> None:
         await self._pool.close()
+
+    async def get_kv(self, key: str) -> str | None:
+        async with self._pool.connection() as conn:
+            cursor = await conn.execute("SELECT value FROM kv WHERE key = %s", (key,))
+            row = await cursor.fetchone()
+            return row[0] if row else None
+
+    async def set_kv(self, key: str, value: str) -> None:
+        async with self._pool.connection() as conn:
+            await conn.execute(
+                "INSERT INTO kv (key, value) VALUES (%s, %s) "
+                "ON CONFLICT (key) DO UPDATE SET value = EXCLUDED.value",
+                (key, value),
+            )
 
     @asynccontextmanager
     async def session(self, fingerprint: str) -> AsyncIterator[PostgresSession]:

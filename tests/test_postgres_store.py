@@ -24,3 +24,15 @@ async def test_roundtrip_and_upsert():
             assert (state.message_id, state.status) == ("m2", "resolved")
     finally:
         await store.close()
+
+
+async def test_kv_roundtrip():
+    store = PostgresStore(URL)
+    await store.setup()
+    try:
+        assert await store.get_kv("missing") is None
+        await store.set_kv("k", "1")
+        await store.set_kv("k", "2")
+        assert await store.get_kv("k") == "2"
+    finally:
+        await store.close()
