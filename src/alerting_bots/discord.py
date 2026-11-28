@@ -57,10 +57,13 @@ class DiscordClient:
             await self._refresh()
         return self._channels.get(key)
 
-    async def post_embed(self, channel_id: str, embed: dict, retries: int = 3) -> None:
+    async def post_embed(
+        self, channel_id: str, embed: dict, components: list[dict] | None = None, retries: int = 3
+    ) -> None:
         url = f"{self._api}/channels/{channel_id}/messages"
         for _ in range(retries):
-            response = await self._http.post(url, headers=self._headers, json={"embeds": [embed]})
+            body = {"embeds": [embed], "components": components or []}
+            response = await self._http.post(url, headers=self._headers, json=body)
             if response.status_code == 429:
                 await asyncio.sleep(float(response.json().get("retry_after", 1)))
                 continue

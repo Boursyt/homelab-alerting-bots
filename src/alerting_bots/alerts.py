@@ -19,6 +19,24 @@ class Alert(BaseModel):
         return self.endsAt is not None and self.endsAt.year > 1 and self.endsAt <= now
 
 
+LINK_KEYS = {"dashboard": "Dashboard", "runbook": "Runbook", "logs": "Logs"}
+
+
+def build_links(alert: Alert) -> list[dict]:
+    buttons = []
+    for key, value in alert.annotations.items():
+        if key in LINK_KEYS:
+            label = LINK_KEYS[key]
+        elif key.startswith("link_"):
+            label = key.removeprefix("link_").replace("_", " ").capitalize()
+        else:
+            continue
+        if value.startswith(("http://", "https://")):
+            buttons.append({"type": 2, "style": 5, "label": label[:80], "url": value})
+    buttons = buttons[:5]
+    return [{"type": 1, "components": buttons}] if buttons else []
+
+
 def build_embed(alert: Alert, hidden_labels: tuple[str, ...] = ("alertname",)) -> dict:
     resolved = alert.is_resolved()
     name = alert.labels.get("alertname", "alert")
