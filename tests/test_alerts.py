@@ -3,9 +3,12 @@ from datetime import UTC, datetime, timedelta
 import pytest
 from fastapi.testclient import TestClient
 
+from alerting_bots.alerts import Alert
 from alerting_bots.config import Settings
 from alerting_bots.discord import DiscordError
+from alerting_bots.dispatch import dispatch
 from alerting_bots.main import create_app
+from alerting_bots.store import MemoryStore
 
 
 class FakeDiscord:
@@ -22,6 +25,12 @@ class FakeDiscord:
             raise DiscordError("boom")
         self.posts.append((channel_id, embed))
         self.components = components
+        return str(len(self.posts))
+
+    async def edit_embed(self, channel_id, message_id, embed, components=None) -> bool:
+        self.edits = getattr(self, "edits", [])
+        self.edits.append((channel_id, message_id, embed))
+        return True
 
 
 def make(routes=None, webhook_token=None, fail=False, template=None):
@@ -43,7 +52,7 @@ def alert(**labels):
 def test_routes_by_topic():
     client, fake = make()
     response = client.post("/api/v2/alerts", json=[alert(topic="infra")])
-    assert response.json() == {"sent": 1, "skipped": 0, "failed": 0}
+    assert response.json() == {"sent": 1, "deduplicated": 0, "skipped": 0, "failed": 0}
     assert fake.posts[0][0] == "111"
 
 
@@ -126,6 +135,50 @@ def test_non_http_links_are_ignored():
     payload["annotations"]["dashboard"] = "javascript:alert(1)"
     client.post("/api/v2/alerts", json=[payload])
     assert fake.components == []
+
+
+def test_same_firing_alert_is_posted_once():
+    client, fake = make()
+    for _ in range(3):
+        response = client.post("/api/v2/alerts", json=[alert(topic="infra")])
+    assert len(fake.posts) == 1
+    assert response.json()["deduplicated"] == 1
+
+
+def test_resolution_edits_the_original_message_once():
+    client, fake = make()
+    client.post("/api/v2/alerts", json=[alert(topic="infra")])
+    past = (datetime.now(UTC) - timedelta(minutes=1)).isoformat()
+    resolved = {**alert(topic="infra"), "endsAt": past}
+    client.post("/api/v2/alerts", json=[resolved])
+    client.post("/api/v2/alerts", json=[resolved])
+    assert len(fake.posts) == 1
+    assert len(fake.edits) == 1
+    assert fake.edits[0][1] == "1"
+    assert fake.edits[0][2]["color"] == 0x3BA55D
+
+
+def test_firing_again_after_resolution_posts_a_new_message():
+    client, fake = make()
+    past = (datetime.now(UTC) - timedelta(minutes=1)).isoformat()
+    client.post("/api/v2/alerts", json=[alert(topic="infra")])
+    client.post("/api/v2/alerts", json=[{**alert(topic="infra"), "endsAt": past}])
+    client.post("/api/v2/alerts", json=[alert(topic="infra")])
+    assert len(fake.posts) == 2
+
+
+async def test_repeat_after_the_interval():
+    store = MemoryStore()
+    fake = FakeDiscord()
+    first = datetime.now(UTC)
+    one = Alert(labels={"alertname": "A", "topic": "infra"})
+    repeat = timedelta(hours=12)
+    assert await dispatch(one, "1", fake, store, repeat, first) == "posted"
+    assert (
+        await dispatch(one, "1", fake, store, repeat, first + timedelta(hours=1)) == "deduplicated"
+    )
+    assert await dispatch(one, "1", fake, store, repeat, first + timedelta(hours=13)) == "repeated"
+    assert fake.posts[1][1]["title"].startswith("STILL FIRING")
 
 
 def test_discord_failure_is_counted_not_raised():

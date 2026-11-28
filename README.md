@@ -69,6 +69,10 @@ All settings are environment variables (a `.env` file is read too).
 | `CHANNEL_TEMPLATE` | `{topic}` | channel name used when a topic has no explicit route, e.g. `alertes-{topic}` |
 | `ROUTE_LABEL` | `topic` | alert label that selects the topic |
 | `DISCORD_GUILD` | empty | server id; empty means every server the bot is in is searched |
+| `DATABASE_URL` | empty | PostgreSQL URL; when set, alert state is shared between instances (otherwise it lives in memory, single instance only) |
+| `REPEAT_HOURS` | `12` | a firing alert is posted again as "STILL FIRING" after this delay |
+| `WATCH`, `PENDING_MRS` | `[]` | see the section above |
+| `RELEASES_CRON`, `REMINDER_CRON`, `REMINDER_EVERY_DAYS`, `TIMEZONE` | `0 9 * * *`, `0 10 * * 0`, `14`, `UTC` | scheduler timing |
 | `DISCORD_API` | Discord API v10 | base URL, change only for tests |
 
 Example: `ROUTES={"alerts":{"default":"general"}}` and `CHANNEL_TEMPLATE=alertes-{topic}` send `topic: backups` to `#alertes-backups` and anything else to `#general`.
@@ -101,6 +105,41 @@ alerting:
 ```
 
 Prometheus then talks to the service directly: there is no grouping, silencing or inhibition, only routing.
+
+## Deduplication
+
+vmalert and Prometheus resend a firing alert at every evaluation. The service keeps one state per alert (hash of its labels):
+
+- first firing: one message is posted;
+- still firing: nothing, then a "STILL FIRING" message every `REPEAT_HOURS`;
+- resolved: the original message is edited in place (green, "RESOLVED");
+- firing again after a resolution: a new message.
+
+With several instances set `DATABASE_URL` (the table is created at startup); a per-alert advisory lock prevents double posts.
+
+## Releases and update reminder
+
+A second process, `python -m alerting_bots.scheduler` (same image), runs two jobs:
+
+- **Releases** (`RELEASES_CRON`, daily by default): posts a message when a watched project has a new release. The first run only records the current versions.
+- **Reminder** (`REMINDER_CRON`, Sundays by default, at most every `REMINDER_EVERY_DAYS`): lists what is behind, and stays silent when everything is up to date.
+
+Both post to the `releases` entrypoint (`ROUTES={"releases": {"default": "<channel>"}}`). State is stored in `DATABASE_URL`.
+
+```bash
+WATCH='[{"name":"k3s","latest":{"type":"k3s-channel","channel":"stable"},
+         "current":{"type":"promql","url":"http://victoriametrics:8428","query":"kube_node_info","label":"kubelet_version"}}]'
+PENDING_MRS='[{"name":"manual updates","url":"https://gitlab.example","project":"group/repo","branch_prefix":"renovate/manual-"}]'
+```
+
+| Source | Fields |
+|---|---|
+| `latest`: `github-release` | `repo` (`owner/name`) |
+| `latest`: `k3s-channel` | `channel` (`stable`, `latest`...) |
+| `current`: `promql` | `url`, `query`, `label` (the label holding the running version); basic auth with `PROMQL_USER` and `PROMQL_PASSWORD` |
+| `PENDING_MRS` | open GitLab merge requests whose branch starts with `branch_prefix`; `GITLAB_TOKEN` (read_api) |
+
+Run one job now: `uv run python -m alerting_bots.scheduler releases` or `... reminder`. Timezone of the crons: `TIMEZONE` (default `UTC`).
 
 ## Links in the message
 
