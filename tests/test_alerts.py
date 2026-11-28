@@ -21,6 +21,7 @@ class FakeDiscord:
 
 def make(routes=None, webhook_token=None, fail=False):
     settings = Settings(
+        _env_file=None,
         discord_token="x",
         webhook_token=webhook_token,
         routes=routes or {"alerts": {"infra": "111", "default": "999"}},
