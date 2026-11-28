@@ -33,12 +33,13 @@ class FakeDiscord:
         return True
 
 
-def make(routes=None, webhook_token=None, fail=False, template=None):
+def make(routes=None, webhook_token=None, fail=False, template=None, **extra):
     settings = Settings(
         _env_file=None,
         discord_token="x",
         webhook_token=webhook_token,
         **({"channel_template": template} if template else {}),
+        **extra,
         routes=routes or {"alerts": {"infra": "111", "default": "999"}},
     )
     fake = FakeDiscord(fail)
@@ -52,7 +53,13 @@ def alert(**labels):
 def test_routes_by_topic():
     client, fake = make()
     response = client.post("/api/v2/alerts", json=[alert(topic="infra")])
-    assert response.json() == {"sent": 1, "deduplicated": 0, "skipped": 0, "failed": 0}
+    assert response.json() == {
+        "sent": 1,
+        "deduplicated": 0,
+        "ignored": 0,
+        "skipped": 0,
+        "failed": 0,
+    }
     assert fake.posts[0][0] == "111"
 
 
@@ -192,3 +199,22 @@ def test_discord_failure_is_counted_not_raised():
 def test_health(path):
     client, _ = make()
     assert client.get(path).json() == {"status": "ok"}
+
+
+def test_ignored_alerts_are_dropped():
+    client, fake = make(ignore=[{"alertname": "Watchdog|InfoInhibitor"}])
+    response = client.post("/api/v2/alerts", json=[alert(alertname="Watchdog")])
+    assert response.json()["ignored"] == 1
+    assert fake.posts == []
+
+
+def test_topic_rules_route_alerts_without_a_topic_label():
+    client, fake = make(topics=[{"match": {"alertname": "Node.*"}, "topic": "apps"}])
+    client.post("/api/v2/alerts", json=[alert(alertname="NodeFilesystemFull")])
+    assert fake.posts[0][0] == "444"
+
+
+def test_topic_label_wins_over_topic_rules():
+    client, fake = make(topics=[{"match": {"alertname": ".*"}, "topic": "apps"}])
+    client.post("/api/v2/alerts", json=[alert(alertname="X", topic="infra")])
+    assert fake.posts[0][0] == "111"
