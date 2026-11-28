@@ -1,0 +1,10 @@
+workflow:
+  rules:
+    - if: $ENABLE_CI == "true" && $CI_PIPELINE_SOURCE == "merge_request_event"
+    - if: $ENABLE_CI == "true" && $CI_COMMIT_BRANCH == $CI_DEFAULT_BRANCH
+
+stages: [test, build, manifest]
+
+include:
+  - local: .gitlab/ci/test.yml
+  - local: .gitlab/ci/build.yml

@@ -1,0 +1,30 @@
+.build:
+  stage: build
+  image: { name: "gcr.io/kaniko-project/executor:v1.24.0-debug", entrypoint: [""] }
+  rules:
+    - if: $ENABLE_CI == "true" && $CI_COMMIT_BRANCH == $CI_DEFAULT_BRANCH
+  script:
+    - mkdir -p /kaniko/.docker
+    - printf '{"auths":{"%s":{"auth":"%s"}}}' "$CI_REGISTRY" "$(printf '%s:%s' "$CI_REGISTRY_USER" "$CI_REGISTRY_PASSWORD" | base64 | tr -d '\n')" > /kaniko/.docker/config.json
+    - /kaniko/executor --context "$CI_PROJECT_DIR" --dockerfile "$CI_PROJECT_DIR/infra/docker/Dockerfile" --destination "$CI_REGISTRY_IMAGE:$CI_COMMIT_SHORT_SHA-$ARCH"
+
+build:amd64:
+  extends: .build
+  tags: [amd64]
+  variables: { ARCH: amd64 }
+
+build:arm64:
+  extends: .build
+  tags: [arm64]
+  variables: { ARCH: arm64 }
+
+manifest:
+  stage: manifest
+  image: { name: "gcr.io/go-containerregistry/crane:debug", entrypoint: [""] }
+  needs: ["build:amd64", "build:arm64"]
+  rules:
+    - if: $ENABLE_CI == "true" && $CI_COMMIT_BRANCH == $CI_DEFAULT_BRANCH
+  script:
+    - crane auth login "$CI_REGISTRY" -u "$CI_REGISTRY_USER" -p "$CI_REGISTRY_PASSWORD"
+    - crane index append -t "$CI_REGISTRY_IMAGE:$CI_COMMIT_SHORT_SHA" -m "$CI_REGISTRY_IMAGE:$CI_COMMIT_SHORT_SHA-amd64" -m "$CI_REGISTRY_IMAGE:$CI_COMMIT_SHORT_SHA-arm64"
+    - crane tag "$CI_REGISTRY_IMAGE:$CI_COMMIT_SHORT_SHA" latest
