@@ -12,7 +12,7 @@ class FakeDiscord:
     def __init__(self, fail: bool = False):
         self.posts: list[tuple[str, dict]] = []
         self.fail = fail
-        self.names = {"alertes-apps": "333", "general": "999"}
+        self.names = {"alertes-apps": "333", "apps": "444", "general": "999"}
 
     async def resolve(self, ref: str) -> str | None:
         return ref if ref.isdigit() else self.names.get(ref)
@@ -50,6 +50,18 @@ def test_unknown_topic_goes_to_default():
     client, fake = make()
     client.post("/api/v2/alerts", json=[alert(topic="nope")])
     assert fake.posts[0][0] == "999"
+
+
+def test_default_template_uses_the_topic_as_channel_name():
+    client, fake = make(routes={"alerts": {"default": "general"}})
+    client.post("/api/v2/alerts", json=[alert(topic="apps")])
+    assert fake.posts[0][0] == "444"
+
+
+def test_explicit_route_beats_the_template():
+    client, fake = make(routes={"alerts": {"apps": "alertes-apps", "default": "general"}})
+    client.post("/api/v2/alerts", json=[alert(topic="apps")])
+    assert fake.posts[0][0] == "333"
 
 
 def test_name_template_resolves_the_channel():

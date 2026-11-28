@@ -9,7 +9,7 @@ class Settings(BaseSettings):
     discord_api: str = "https://discord.com/api/v10"
     discord_guild: str | None = None
     route_label: str = "topic"
-    channel_template: str | None = None
+    channel_template: str = "{topic}"
     routes: dict[str, dict[str, str]] = {}
 
     def candidates(self, entrypoint: str, topic: str | None) -> list[str]:
@@ -17,7 +17,7 @@ class Settings(BaseSettings):
         refs = []
         if topic and topic in table:
             refs.append(table[topic])
-        if topic and self.channel_template:
+        if topic:
             refs.append(self.channel_template.format(topic=topic))
         if "default" in table:
             refs.append(table["default"])

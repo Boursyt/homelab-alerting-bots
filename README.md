@@ -27,7 +27,7 @@ curl -X POST localhost:8080/api/v2/alerts -H 'Content-Type: application/json' \
 |---|---|
 | `DISCORD_TOKEN` | bot token |
 | `WEBHOOK_TOKEN` | optional bearer token required on the endpoints (empty = no authentication) |
-| `CHANNEL_TEMPLATE` | channel name for a topic, e.g. `alertes-{topic}`: no id to copy |
-| `ROUTES` | JSON `{"<entrypoint>": {"<topic>": "<channel name or id>", "default": "<channel name or id>"}}`; explicit routes win over the template |
+| `CHANNEL_TEMPLATE` | channel name for a topic, default `{topic}`: just create a channel named like your topic (override, e.g. `alertes-{topic}`) |
+| `ROUTES` | JSON `{"<entrypoint>": {"<topic>": "<channel name or id>", "default": "<channel name or id>"}}`; names, not ids; explicit routes win over the template, `default` is the fallback channel |
 | `DISCORD_GUILD` | optional server id, otherwise every server the bot is in is searched |
 | `ROUTE_LABEL` | alert label that selects the topic (default `topic`) |
