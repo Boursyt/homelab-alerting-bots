@@ -55,7 +55,7 @@ docker build -f infra/docker/Dockerfile -t alerting-bots .
 docker run --rm -p 8080:8080 --env-file .env alerting-bots
 ```
 
-The image is non-root (uid 10001), listens on 8080 and answers `GET /healthz`.
+The image is non-root (uid 10001), listens on 8080 and answers `GET /healthz`. The CI publishes a multi-architecture image (`linux/amd64` and `linux/arm64`).
 
 ## Configuration
 
