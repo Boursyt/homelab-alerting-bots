@@ -12,7 +12,9 @@ log = logging.getLogger("alerting_bots")
 
 def create_app(settings: Settings | None = None, discord: DiscordClient | None = None) -> FastAPI:
     settings = settings or Settings()
-    discord = discord or DiscordClient(settings.discord_token, settings.discord_api)
+    discord = discord or DiscordClient(
+        settings.discord_token, settings.discord_api, settings.discord_guild
+    )
     app = FastAPI(title="alerting-bots")
 
     def authorize(authorization: str | None = Header(default=None)) -> None:
@@ -30,7 +32,14 @@ def create_app(settings: Settings | None = None, discord: DiscordClient | None =
     async def alerts(batch: list[Alert]) -> dict:
         sent = skipped = failed = 0
         for alert in batch:
-            channel = settings.channel_for("alerts", alert.labels.get(settings.route_label))
+            channel = None
+            try:
+                for ref in settings.candidates("alerts", alert.labels.get(settings.route_label)):
+                    channel = await discord.resolve(ref)
+                    if channel:
+                        break
+            except DiscordError as error:
+                log.error("%s", error)
             if channel is None:
                 log.warning("no route for alert %s", alert.labels.get("alertname"))
                 skipped += 1

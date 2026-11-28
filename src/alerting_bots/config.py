@@ -7,9 +7,18 @@ class Settings(BaseSettings):
     discord_token: str
     webhook_token: str | None = None
     discord_api: str = "https://discord.com/api/v10"
+    discord_guild: str | None = None
     route_label: str = "topic"
+    channel_template: str | None = None
     routes: dict[str, dict[str, str]] = {}
 
-    def channel_for(self, entrypoint: str, topic: str | None) -> str | None:
+    def candidates(self, entrypoint: str, topic: str | None) -> list[str]:
         table = self.routes.get(entrypoint, {})
-        return table.get(topic or "", table.get("default"))
+        refs = []
+        if topic and topic in table:
+            refs.append(table[topic])
+        if topic and self.channel_template:
+            refs.append(self.channel_template.format(topic=topic))
+        if "default" in table:
+            refs.append(table["default"])
+        return refs

@@ -12,6 +12,10 @@ class FakeDiscord:
     def __init__(self, fail: bool = False):
         self.posts: list[tuple[str, dict]] = []
         self.fail = fail
+        self.names = {"alertes-apps": "333", "general": "999"}
+
+    async def resolve(self, ref: str) -> str | None:
+        return ref if ref.isdigit() else self.names.get(ref)
 
     async def post_embed(self, channel_id: str, embed: dict) -> None:
         if self.fail:
@@ -19,11 +23,12 @@ class FakeDiscord:
         self.posts.append((channel_id, embed))
 
 
-def make(routes=None, webhook_token=None, fail=False):
+def make(routes=None, webhook_token=None, fail=False, template=None):
     settings = Settings(
         _env_file=None,
         discord_token="x",
         webhook_token=webhook_token,
+        channel_template=template,
         routes=routes or {"alerts": {"infra": "111", "default": "999"}},
     )
     fake = FakeDiscord(fail)
@@ -43,6 +48,18 @@ def test_routes_by_topic():
 
 def test_unknown_topic_goes_to_default():
     client, fake = make()
+    client.post("/api/v2/alerts", json=[alert(topic="nope")])
+    assert fake.posts[0][0] == "999"
+
+
+def test_name_template_resolves_the_channel():
+    client, fake = make(routes={"alerts": {"default": "general"}}, template="alertes-{topic}")
+    client.post("/api/v2/alerts", json=[alert(topic="apps")])
+    assert fake.posts[0][0] == "333"
+
+
+def test_unresolvable_template_falls_back_to_default_name():
+    client, fake = make(routes={"alerts": {"default": "general"}}, template="alertes-{topic}")
     client.post("/api/v2/alerts", json=[alert(topic="nope")])
     assert fake.posts[0][0] == "999"
 
