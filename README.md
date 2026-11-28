@@ -8,6 +8,6 @@ Generic bots that route homelab events to Discord.
 
 Everything is configured through environment variables, nothing is hard-coded: one Discord bot token, and a routing table `entrypoint -> topic -> channel id`.
 
-Status: work in progress, see the plan in `docs/PLAN.md`.
+Status: work in progress.
 
 License: MIT.
