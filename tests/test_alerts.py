@@ -230,3 +230,13 @@ def test_internal_generator_url_is_not_used_as_embed_url():
     client.post("/api/v2/alerts", json=[internal, public])
     assert "url" not in fake.posts[0][1]
     assert fake.posts[1][1]["url"] == "https://vm.example.com/x"
+
+
+def test_noisy_labels_are_hidden_and_description_wins():
+    client, fake = make()
+    payload = alert(topic="infra", prometheus="monitoring/kps", instance="doru")
+    payload["annotations"] = {"summary": "generic", "description": "specific text"}
+    client.post("/api/v2/alerts", json=[payload])
+    embed = fake.posts[0][1]
+    assert [f["name"] for f in embed["fields"]] == ["instance"]
+    assert embed["description"] == "specific text"

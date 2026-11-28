@@ -44,14 +44,16 @@ def build_links(alert: Alert) -> list[dict]:
 
 
 def build_embed(
-    alert: Alert, hidden_labels: tuple[str, ...] = ("alertname",), label: str | None = None
+    alert: Alert,
+    hidden_labels: tuple[str, ...] | list[str] = ("alertname",),
+    label: str | None = None,
 ) -> dict:
     resolved = alert.is_resolved()
     label = label or ("RESOLVED" if resolved else "FIRING")
     name = alert.labels.get("alertname", "alert")
     severity = alert.labels.get("severity")
     color = GREEN if resolved else RED if severity == "critical" else ORANGE
-    summary = alert.annotations.get("summary") or alert.annotations.get("description") or ""
+    summary = alert.annotations.get("description") or alert.annotations.get("summary") or ""
     embed: dict = {
         "title": f"{label}: {name}"[:256],
         "description": summary[:4096],

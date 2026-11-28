@@ -11,6 +11,7 @@ async def dispatch(
     store,
     repeat: timedelta,
     now: datetime | None = None,
+    hidden: tuple[str, ...] | list[str] = ("alertname",),
 ) -> str:
     now = now or datetime.now(UTC)
     fingerprint = alert.fingerprint()
@@ -20,7 +21,7 @@ async def dispatch(
         if alert.is_resolved(now):
             if state is not None and state.status == "resolved":
                 return "deduplicated"
-            embed = build_embed(alert)
+            embed = build_embed(alert, hidden)
             if state is not None:
                 edited = await discord.edit_embed(state.channel_id, state.message_id, embed, links)
                 message_id, channel = (state.message_id, state.channel_id)
@@ -34,11 +35,11 @@ async def dispatch(
             await session.put(AlertState(fingerprint, channel, message_id, "resolved", now))
             return "resolved"
         if state is None or state.status == "resolved":
-            message_id = await discord.post_embed(channel_id, build_embed(alert), links)
+            message_id = await discord.post_embed(channel_id, build_embed(alert, hidden), links)
             await session.put(AlertState(fingerprint, channel_id, message_id, "firing", now))
             return "posted"
         if now - state.last_sent >= repeat:
-            embed = build_embed(alert, label="STILL FIRING")
+            embed = build_embed(alert, hidden, label="STILL FIRING")
             message_id = await discord.post_embed(channel_id, embed, links)
             await session.put(AlertState(fingerprint, channel_id, message_id, "firing", now))
             return "repeated"

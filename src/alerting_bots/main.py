@@ -61,7 +61,9 @@ def create_app(
                     log.warning("no route for alert %s", alert.labels.get("alertname"))
                     skipped += 1
                     continue
-                action = await dispatch(alert, channel, discord, store, repeat)
+                action = await dispatch(
+                    alert, channel, discord, store, repeat, hidden=settings.hidden_labels
+                )
             except DiscordError as error:
                 log.error("%s", error)
                 failed += 1

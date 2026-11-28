@@ -74,6 +74,7 @@ All settings are environment variables (a `.env` file is read too).
 | `WATCH`, `PENDING_MRS` | `[]` | see the section above |
 | `RELEASES_CRON`, `REMINDER_CRON`, `REMINDER_EVERY_DAYS`, `TIMEZONE` | `0 9 * * *`, `0 10 * * 0`, `14`, `UTC` | scheduler timing |
 | `IGNORE`, `TOPICS` | `[]` | see "Ignoring and re-labelling alerts" |
+| `HIDDEN_LABELS` | `alertname, alertgroup, severity, topic, prometheus, prometheus_replica, endpoint` | JSON list of labels not shown as fields (severity is the color, the topic is the channel) |
 | `DISCORD_API` | Discord API v10 | base URL, change only for tests |
 
 Example: `ROUTES={"alerts":{"default":"general"}}` and `CHANNEL_TEMPLATE=alertes-{topic}` send `topic: backups` to `#alertes-backups` and anything else to `#general`.
